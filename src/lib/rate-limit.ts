@@ -1,4 +1,5 @@
 import IORedis from "ioredis";
+import { errorResponse } from "@/lib/http";
 
 type LocalBucket = { count: number; expiresAt: number };
 type RateLimitGlobal = typeof globalThis & {
@@ -7,6 +8,13 @@ type RateLimitGlobal = typeof globalThis & {
 };
 
 const globalForRateLimit = globalThis as RateLimitGlobal;
+
+export class RateLimitUnavailableError extends Error {
+  constructor() {
+    super("Rate limiting is unavailable. Configure REDIS_URL and verify the Redis connection.");
+    this.name = "RateLimitUnavailableError";
+  }
+}
 
 export async function checkRateLimit(
   request: Request,
@@ -22,21 +30,25 @@ export async function checkRateLimit(
   const redisUrl = process.env.REDIS_URL;
 
   if (redisUrl) {
-    const redis =
-      globalForRateLimit.rateLimitRedis ??
-      new IORedis(redisUrl, { maxRetriesPerRequest: 1, enableOfflineQueue: false });
-    globalForRateLimit.rateLimitRedis = redis;
-    const count = await redis.eval(
-      "local count = redis.call('INCR', KEYS[1]); if count == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]); end; return count",
-      1,
-      key,
-      String(windowMs),
-    );
-    return Number(count) <= limit;
+    try {
+      const redis =
+        globalForRateLimit.rateLimitRedis ??
+        new IORedis(redisUrl, { maxRetriesPerRequest: 1, enableOfflineQueue: false });
+      globalForRateLimit.rateLimitRedis = redis;
+      const count = await redis.eval(
+        "local count = redis.call('INCR', KEYS[1]); if count == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]); end; return count",
+        1,
+        key,
+        String(windowMs),
+      );
+      return Number(count) <= limit;
+    } catch {
+      throw new RateLimitUnavailableError();
+    }
   }
 
   if (process.env.NODE_ENV === "production") {
-    throw new Error("REDIS_URL is required for production API rate limiting.");
+    throw new RateLimitUnavailableError();
   }
 
   const buckets = (globalForRateLimit.localRateLimits ??= new Map());
@@ -48,4 +60,24 @@ export async function checkRateLimit(
   }
   bucket.count += 1;
   return bucket.count <= limit;
+}
+
+export async function enforceRateLimit(
+  request: Request,
+  name: string,
+  limit: number,
+  windowMs: number,
+  limitedMessage: string,
+) {
+  try {
+    if (!(await checkRateLimit(request, name, limit, windowMs))) {
+      return errorResponse(limitedMessage, 429);
+    }
+    return null;
+  } catch (error) {
+    if (error instanceof RateLimitUnavailableError) {
+      return errorResponse(error.message, 503);
+    }
+    throw error;
+  }
 }

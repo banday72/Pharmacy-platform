@@ -3,7 +3,7 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 const reservationSchema = z.object({
   branchId: z.string().min(1).max(64),
@@ -42,9 +42,14 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  if (!(await checkRateLimit(request, "reservation-create", 10, 60 * 1000))) {
-    return errorResponse("Too many reservation requests. Please try again shortly.", 429);
-  }
+  const rateLimitResponse = await enforceRateLimit(
+    request,
+    "reservation-create",
+    10,
+    60 * 1000,
+    "Too many reservation requests. Please try again shortly.",
+  );
+  if (rateLimitResponse) return rateLimitResponse;
 
   const session = await auth();
   if (!session?.user?.id) return errorResponse("Sign in to request a reservation.", 401);

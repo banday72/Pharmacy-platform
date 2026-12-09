@@ -2,7 +2,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { errorResponse, isPrismaUniqueError } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 const registrationSchema = z.object({
   name: z.string().trim().min(2).max(100),
@@ -14,9 +14,14 @@ const registrationSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  if (!(await checkRateLimit(request, "registration", 5, 60 * 60 * 1000))) {
-    return errorResponse("Too many account registration attempts. Try again later.", 429);
-  }
+  const rateLimitResponse = await enforceRateLimit(
+    request,
+    "registration",
+    5,
+    60 * 60 * 1000,
+    "Too many account registration attempts. Try again later.",
+  );
+  if (rateLimitResponse) return rateLimitResponse;
 
   let body: unknown;
   try {
@@ -42,6 +47,7 @@ export async function POST(request: Request) {
     return Response.json({ user }, { status: 201 });
   } catch (error) {
     if (isPrismaUniqueError(error)) return errorResponse("An account already exists for that email.", 409);
-    throw error;
+    console.error("Customer registration failed.", error);
+    return errorResponse("Account creation is temporarily unavailable. Check the production database configuration.", 503);
   }
 }

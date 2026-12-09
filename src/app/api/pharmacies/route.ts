@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { errorResponse, isPrismaUniqueError } from "@/lib/http";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 
 const applicationSchema = z.object({
@@ -22,9 +22,14 @@ const applicationSchema = z.object({
 export async function POST(request: Request) {
   const session = await auth();
   if (!session?.user?.id) return errorResponse("Sign in to apply as a pharmacy.", 401);
-  if (!(await checkRateLimit(request, "pharmacy-application", 3, 60 * 60 * 1000))) {
-    return errorResponse("Too many pharmacy applications. Try again later.", 429);
-  }
+  const rateLimitResponse = await enforceRateLimit(
+    request,
+    "pharmacy-application",
+    3,
+    60 * 60 * 1000,
+    "Too many pharmacy applications. Try again later.",
+  );
+  if (rateLimitResponse) return rateLimitResponse;
 
   let body: unknown;
   try {

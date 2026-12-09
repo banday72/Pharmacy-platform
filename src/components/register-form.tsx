@@ -26,7 +26,14 @@ export function RegisterForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = await response.json();
+      let data: { error?: string };
+      try {
+        data = await response.json();
+      } catch {
+        throw new Error(
+          `Registration service returned an invalid response (${response.status}). Check the Vercel function logs and required environment variables.`,
+        );
+      }
       if (!response.ok) throw new Error(data.error ?? "Account could not be created.");
       const result = await signIn("credentials", {
         email: payload.email,

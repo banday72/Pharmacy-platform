@@ -2,15 +2,20 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { errorResponse } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 const querySchema = z.string().trim().min(2).max(100);
 const freshnessWindowMs = 30 * 60 * 1000;
 
 export async function GET(request: Request) {
-  if (!(await checkRateLimit(request, "medicine-search", 60, 60 * 1000))) {
-    return errorResponse("Too many searches. Please try again shortly.", 429);
-  }
+  const rateLimitResponse = await enforceRateLimit(
+    request,
+    "medicine-search",
+    60,
+    60 * 1000,
+    "Too many searches. Please try again shortly.",
+  );
+  if (rateLimitResponse) return rateLimitResponse;
 
   const query = querySchema.safeParse(new URL(request.url).searchParams.get("q") ?? "");
   if (!query.success) return errorResponse("Search text must be between 2 and 100 characters.", 400);
