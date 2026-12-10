@@ -29,7 +29,7 @@ export async function GET() {
       },
     });
     const views: BranchView[] = branches.map((branch) => ({ ...branch, role: "SUPER_ADMIN" }));
-    return Response.json({ branches: views });
+    return Response.json({ branches: views, pending: [] });
   }
 
   const memberships = await prisma.membership.findMany({
@@ -77,5 +77,15 @@ export async function GET() {
     }
   }
 
-  return Response.json({ branches: views });
+  const pendingMemberships = await prisma.membership.findMany({
+    where: {
+      userId: session.user.id,
+      isActive: true,
+      pharmacy: { status: { in: ["PENDING", "REJECTED", "SUSPENDED"] } },
+    },
+    select: { pharmacy: { select: { id: true, name: true, status: true } } },
+  });
+  const pending = pendingMemberships.map(({ pharmacy }) => pharmacy);
+
+  return Response.json({ branches: views, pending });
 }

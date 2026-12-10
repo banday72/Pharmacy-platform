@@ -20,6 +20,10 @@ type Branch = {
   pharmacy: { id: string; name: string };
 };
 
+type PendingPharmacy = { id: string; name: string; status: string };
+
+type BranchResponse = { branches: Branch[]; pending: PendingPharmacy[] };
+
 type Medicine = {
   id: string;
   brandName: string;
@@ -84,9 +88,13 @@ async function jsonOrThrow<T>(response: Response, fallback: string): Promise<T> 
   return data as T;
 }
 
-async function fetchBranches() {
+async function fetchBranches(): Promise<BranchResponse> {
   const response = await fetch("/api/pharmacy/branches");
-  return (await jsonOrThrow<{ branches: Branch[] }>(response, "Branches could not be loaded.")).branches;
+  const data = await jsonOrThrow<{ branches: Branch[]; pending?: PendingPharmacy[] }>(
+    response,
+    "Branches could not be loaded.",
+  );
+  return { branches: data.branches, pending: data.pending ?? [] };
 }
 
 async function fetchReservations() {
@@ -109,8 +117,16 @@ function needsPrescription(reservation: Reservation) {
   return reservation.items.some((item) => item.medicine.prescriptionClass === "PRESCRIPTION_ONLY");
 }
 
+function pendingLabel(status: string) {
+  if (status === "PENDING") return "waiting for admin approval";
+  if (status === "REJECTED") return "not approved — contact support";
+  if (status === "SUSPENDED") return "suspended — contact support";
+  return status.toLowerCase();
+}
+
 export function PharmacyDashboard() {
   const [branches, setBranches] = useState<Branch[]>([]);
+  const [pending, setPending] = useState<PendingPharmacy[]>([]);
   const [branchId, setBranchId] = useState("");
   const [inventory, setInventory] = useState<InventoryRow[]>([]);
   const [reservations, setReservations] = useState<Reservation[]>([]);
@@ -132,11 +148,12 @@ export function PharmacyDashboard() {
   useEffect(() => {
     let active = true;
     Promise.all([fetchBranches(), fetchReservations()])
-      .then(([branchList, reservationList]) => {
+      .then(([branchData, reservationList]) => {
         if (!active) return;
-        setBranches(branchList);
+        setBranches(branchData.branches);
+        setPending(branchData.pending);
         setReservations(reservationList);
-        if (branchList.length) setBranchId(branchList[0].id);
+        if (branchData.branches.length) setBranchId(branchData.branches[0].id);
       })
       .catch((loadError: unknown) => {
         if (active) setError(errorMessage(loadError, "Dashboard could not be loaded."));
@@ -259,17 +276,36 @@ export function PharmacyDashboard() {
 
   if (!branches.length) {
     return (
-      <div className="mt-8 rounded-2xl border border-slate-200 bg-white px-6 py-10 text-center">
-        <Building2 className="mx-auto text-slate-400" size={24} />
-        <p className="mt-3 font-semibold text-slate-900">You don&apos;t manage a pharmacy yet</p>
-        <p className="mt-1 text-sm text-slate-600">
-          Apply from the{" "}
-          <a href="/pharmacy" className="font-semibold text-emerald-800 underline">
-            pharmacy page
-          </a>{" "}
-          and wait for admin approval.
-        </p>
-        {error && <p className="mt-3 text-sm text-red-700">{error}</p>}
+      <div className="mt-8 space-y-4">
+        {pending.length > 0 ? (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 px-6 py-8">
+            <p className="font-semibold text-amber-900">Application under review</p>
+            <ul className="mt-2 space-y-1 text-sm text-amber-800">
+              {pending.map((application) => (
+                <li key={application.id}>
+                  <span className="font-medium">{application.name}</span> — {pendingLabel(application.status)}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-3 text-sm text-amber-800">
+              You can manage stock and reservations once an administrator approves your pharmacy. Sign in again after
+              approval.
+            </p>
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-slate-200 bg-white px-6 py-10 text-center">
+            <Building2 className="mx-auto text-slate-400" size={24} />
+            <p className="mt-3 font-semibold text-slate-900">You don&apos;t manage a pharmacy yet</p>
+            <p className="mt-1 text-sm text-slate-600">
+              Apply from the{" "}
+              <a href="/pharmacy" className="font-semibold text-emerald-800 underline">
+                pharmacy page
+              </a>{" "}
+              and wait for admin approval.
+            </p>
+          </div>
+        )}
+        {error && <p className="text-sm text-red-700">{error}</p>}
       </div>
     );
   }

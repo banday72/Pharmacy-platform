@@ -27,7 +27,7 @@ export default function PharmacyPage() {
         </div>
         <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
           <h2 className="text-xl font-bold text-slate-950">Apply to join MediLink</h2>
-          <p className="mt-2 text-sm text-slate-600">You’ll need a customer account to submit an application.</p>
+          <p className="mt-2 text-sm text-slate-600">Create your login and submit the pharmacy details in one step. Once approved, sign in with that email and password.</p>
           <PharmacyApplicationForm />
         </div>
       </section>
