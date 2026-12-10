@@ -2,6 +2,7 @@ import { Prisma, UserRole } from "@prisma/client";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/http";
+import { notifyPharmacyMembers } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 import { enforceRateLimit } from "@/lib/rate-limit";
 
@@ -136,6 +137,11 @@ export async function POST(request: Request) {
         return created;
       },
     );
+
+    await notifyPharmacyMembers(reservation.pharmacyId, {
+      title: "New reservation request",
+      body: "A customer requested a medicine hold at your branch. Confirm or reject it from your dashboard.",
+    }).catch(() => {});
 
     return Response.json({ reservation }, { status: 201 });
   } catch (error) {

@@ -2,6 +2,7 @@ import { UserRole } from "@prisma/client";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/http";
+import { notifyPharmacyMembers } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 
 const statusSchema = z.object({ status: z.enum(["APPROVED", "REJECTED", "SUSPENDED"]) });
@@ -43,6 +44,11 @@ export async function PATCH(
     return true;
   });
   if (!updated) return errorResponse("Pharmacy not found or cannot be updated.", 404);
+
+  await notifyPharmacyMembers(pharmacyId, {
+    title: `Pharmacy ${parsed.data.status.toLowerCase()}`,
+    body: `An administrator updated your pharmacy status to ${parsed.data.status.toLowerCase()}.`,
+  }).catch(() => {});
 
   return Response.json({ id: pharmacyId, status: parsed.data.status });
 }

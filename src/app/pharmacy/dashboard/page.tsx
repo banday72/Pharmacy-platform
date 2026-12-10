@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, Store } from "lucide-react";
+import { ArrowLeft, Bell, Store } from "lucide-react";
 import { PharmacyDashboard } from "@/components/pharmacy-dashboard";
 import { SignOutButton } from "@/components/sign-out-button";
 
@@ -18,6 +18,12 @@ export default function PharmacyDashboardPage() {
             </span>
           </Link>
           <div className="flex items-center gap-2">
+            <Link
+              href="/account/notifications"
+              className="inline-flex items-center gap-2 rounded-full px-3 py-2 text-sm font-medium text-slate-600 transition hover:text-emerald-800"
+            >
+              <Bell size={16} /> Alerts
+            </Link>
             <Link
               href="/pharmacy"
               className="inline-flex items-center gap-2 rounded-full px-3 py-2 text-sm font-medium text-slate-600 transition hover:text-emerald-800"

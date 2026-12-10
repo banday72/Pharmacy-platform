@@ -2,6 +2,7 @@ import { MembershipRole } from "@prisma/client";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/http";
+import { notifyUsers } from "@/lib/notifications";
 import { canAccessBranch } from "@/lib/pharmacy-access";
 import { prisma } from "@/lib/prisma";
 
@@ -74,6 +75,10 @@ export async function PATCH(
       where: { id: reservationId },
       include: { items: true },
     });
+    await notifyUsers([reservation.customerId], {
+      title: "Reservation collected",
+      body: "The pharmacy marked your reservation as collected. Thank you for using MediLink.",
+    }).catch(() => {});
     return Response.json({ reservation });
   }
 
@@ -168,6 +173,13 @@ export async function PATCH(
         return reservationData;
       },
     );
+    await notifyUsers([reservation.customerId], {
+      title: `Reservation ${parsed.data.decision.toLowerCase()}`,
+      body:
+        parsed.data.decision === "ACCEPTED"
+          ? "Your reservation was accepted. Please collect it from the pharmacy."
+          : "Your reservation was rejected. Contact the pharmacy if you need help.",
+    }).catch(() => {});
     return Response.json({ reservation });
   } catch (error) {
     if (error instanceof Error && error.message === "RESERVATION_NOT_PENDING") {
