@@ -24,7 +24,15 @@ export async function GET() {
         select: {
           quantity: true,
           unitPrice: true,
-          medicine: { select: { brandName: true, genericName: true, strength: true, dosageForm: true } },
+          medicine: {
+            select: {
+              brandName: true,
+              genericName: true,
+              strength: true,
+              dosageForm: true,
+              prescriptionClass: true,
+            },
+          },
         },
       },
     },

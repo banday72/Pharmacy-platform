@@ -12,6 +12,46 @@ const inventorySchema = z.object({
   price: z.number().finite().min(0).max(10_000_000),
 });
 
+const staffRoles = [MembershipRole.OWNER, MembershipRole.MANAGER, MembershipRole.STAFF];
+
+export async function GET(request: Request) {
+  const session = await auth();
+  if (!session?.user?.id) return errorResponse("Sign in to manage inventory.", 401);
+
+  const branchId = new URL(request.url).searchParams.get("branchId");
+  if (!branchId) return errorResponse("Select a pharmacy branch.", 400);
+
+  if (!(await canAccessBranch(session.user.id, session.user.role, branchId, staffRoles))) {
+    return errorResponse("You do not have access to this pharmacy branch.", 403);
+  }
+
+  const inventory = await prisma.inventory.findMany({
+    where: { branchId },
+    orderBy: { medicine: { brandName: "asc" } },
+    select: {
+      id: true,
+      quantityOnHand: true,
+      quantityReserved: true,
+      quantityAvailable: true,
+      price: true,
+      currency: true,
+      lastVerifiedAt: true,
+      medicine: {
+        select: {
+          id: true,
+          brandName: true,
+          genericName: true,
+          strength: true,
+          dosageForm: true,
+          prescriptionClass: true,
+        },
+      },
+    },
+  });
+
+  return Response.json({ inventory });
+}
+
 export async function PUT(request: Request) {
   const session = await auth();
   if (!session?.user?.id) return errorResponse("Sign in to manage inventory.", 401);
@@ -37,6 +77,7 @@ export async function PUT(request: Request) {
     return errorResponse("You do not have access to this pharmacy branch.", 403);
   }
 
+  try {
   const result = await prisma.$transaction(async (tx) => {
     const branch = await tx.pharmacyBranch.findFirst({
       where: { id: branchId, isActive: true, pharmacy: { status: "APPROVED" } },
@@ -109,4 +150,10 @@ export async function PUT(request: Request) {
 
   if (!result) return errorResponse("The branch or verified catalog medicine was not found.", 404);
   return Response.json({ inventory: result });
+  } catch (error) {
+    if (error instanceof Error && error.message === "QUANTITY_BELOW_RESERVED") {
+      return errorResponse("Quantity on hand cannot be lower than the quantity already reserved.", 409);
+    }
+    throw error;
+  }
 }

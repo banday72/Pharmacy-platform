@@ -21,6 +21,9 @@ export default function PharmacyPage() {
             <BadgeCheck size={18} className="mt-0.5 shrink-0 text-emerald-700" />
             <p className="text-sm leading-6 text-slate-600">Applications remain private until approved. Only verified, recently checked stock is presented as confirmed availability.</p>
           </div>
+          <Link href="/pharmacy/dashboard" className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-800 hover:underline">
+            Already a partner? Open your dashboard →
+          </Link>
         </div>
         <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
           <h2 className="text-xl font-bold text-slate-950">Apply to join MediLink</h2>
