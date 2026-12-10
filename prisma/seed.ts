@@ -90,7 +90,7 @@ async function seedDemoPharmacy() {
 
   const branch = await prisma.pharmacyBranch.upsert({
     where: { id: "seed-branch-demo" },
-    update: { isActive: true },
+    update: { isActive: true, latitude: 12.9716, longitude: 77.5946 },
     create: {
       id: "seed-branch-demo",
       pharmacyId: pharmacy.id,
@@ -100,6 +100,8 @@ async function seedDemoPharmacy() {
       region: "Karnataka",
       postalCode: "560001",
       phone: "+919000000001",
+      latitude: 12.9716,
+      longitude: 77.5946,
       isActive: true,
     },
   });
