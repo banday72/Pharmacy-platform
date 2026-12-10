@@ -25,6 +25,12 @@ export default function AdminMedicinesPage() {
               Pharmacies
             </Link>
             <Link
+              href="/admin/whatsapp"
+              className="inline-flex items-center gap-2 rounded-full px-3 py-2 text-sm font-medium text-slate-600 transition hover:text-emerald-800"
+            >
+              WhatsApp
+            </Link>
+            <Link
               href="/"
               className="inline-flex items-center gap-2 rounded-full px-3 py-2 text-sm font-medium text-slate-600 transition hover:text-emerald-800"
             >
