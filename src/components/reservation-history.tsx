@@ -76,7 +76,7 @@ export function ReservationHistory() {
               <p className="mt-1 text-xs text-slate-500">{reservation.branch.name} · {reservation.branch.city}</p>
               <p className="mt-2 text-xs text-slate-500">Requested {new Date(reservation.createdAt).toLocaleString()}</p>
             </div>
-            <span className={`w-fit rounded-full px-3 py-1.5 text-xs font-semibold ${reservation.status === "ACCEPTED" ? "bg-emerald-100 text-emerald-800" : reservation.status === "PENDING" ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-600"}`}>
+            <span className={`w-fit rounded-full px-3 py-1.5 text-xs font-semibold ${reservation.status === "COLLECTED" ? "bg-emerald-700 text-white" : reservation.status === "ACCEPTED" ? "bg-emerald-100 text-emerald-800" : reservation.status === "PENDING" ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-600"}`}>
               {reservation.status.toLowerCase()}
             </span>
           </div>

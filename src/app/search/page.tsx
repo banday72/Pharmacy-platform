@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowLeft, Pill } from "lucide-react";
 import { SearchResults } from "@/components/search-results";
 import { MedicineSearch } from "@/components/medicine-search";
+import { CartButton } from "@/components/cart-button";
 
 type SearchPageProps = {
   searchParams: Promise<{ q?: string }>;
@@ -17,7 +18,10 @@ export default function SearchPage({ searchParams }: SearchPageProps) {
             <span className="grid size-9 place-items-center rounded-xl bg-emerald-700 text-white"><Pill size={19} /></span>
             <span className="text-lg font-bold tracking-tight text-slate-900">medi<span className="text-emerald-700">link</span></span>
           </Link>
-          <Link href="/" className="flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-emerald-800"><ArrowLeft size={16} /> Home</Link>
+          <div className="flex items-center gap-1">
+            <CartButton />
+            <Link href="/" className="flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-emerald-800"><ArrowLeft size={16} /> Home</Link>
+          </div>
         </div>
       </header>
       <Suspense fallback={<div className="mx-auto max-w-6xl px-5 py-14 text-sm text-slate-500 sm:px-8">Preparing medicine search…</div>}>

@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { BadgeCheck, MapPin, MessageCircle, Pill, ShieldAlert } from "lucide-react";
+import { BadgeCheck, MapPin, MessageCircle, Pill, Plus, ShieldAlert, ShoppingCart } from "lucide-react";
+import { useCart } from "./cart-provider";
 
 type PharmacyListing = {
   id: string;
@@ -33,6 +34,7 @@ type MedicineResult = {
 };
 
 export function SearchResults({ query }: { query: string }) {
+  const { add, count } = useCart();
   const [results, setResults] = useState<MedicineResult[]>([]);
   const [loading, setLoading] = useState(query.trim().length >= 2);
   const [message, setMessage] = useState("");
@@ -57,6 +59,24 @@ export function SearchResults({ query }: { query: string }) {
     return () => controller.abort();
   }, [query]);
 
+  function handleAdd(medicine: MedicineResult, listing: PharmacyListing) {
+    add({
+      medicineId: medicine.id,
+      brandName: medicine.brandName,
+      genericName: medicine.genericName,
+      strength: medicine.strength,
+      dosageForm: medicine.dosageForm,
+      prescriptionClass: medicine.prescriptionClass,
+      branchId: listing.branch.id,
+      branchName: listing.branch.name,
+      pharmacyName: listing.branch.pharmacy.name,
+      city: listing.branch.city,
+      price: listing.price,
+      currency: listing.currency,
+    });
+    setMessage(`${medicine.brandName} ${medicine.strength} added to cart.`);
+  }
+
   if (query.trim().length < 2) {
     return <p className="mt-10 rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-sm text-slate-600">Enter at least two characters to search verified medicines.</p>;
   }
@@ -68,9 +88,16 @@ export function SearchResults({ query }: { query: string }) {
           <h2 className="text-lg font-bold text-slate-900">Results for “{query}”</h2>
           <p className="mt-1 text-xs text-slate-500">Strength and dosage form are shown separately to help distinguish similar products.</p>
         </div>
-        {loading && <span className="text-xs font-medium text-emerald-800">Searching…</span>}
+        <div className="flex items-center gap-3">
+          {loading && <span className="text-xs font-medium text-emerald-800">Searching…</span>}
+          {count > 0 && (
+            <Link href="/checkout" className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800">
+              <ShoppingCart size={14} /> Cart ({count})
+            </Link>
+          )}
+        </div>
       </div>
-      {message && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{message}</p>}
+      {message && <p role="alert" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">{message} {count > 0 && <Link href="/checkout" className="font-semibold underline">Review cart</Link>}</p>}
       {!loading && !message && results.length === 0 && (
         <div className="rounded-2xl border border-slate-200 bg-white px-6 py-10 text-center">
           <Pill className="mx-auto text-slate-400" size={25} />
@@ -78,7 +105,7 @@ export function SearchResults({ query }: { query: string }) {
           <p className="mt-2 text-sm text-slate-600">Try a brand name or active ingredient. Do not substitute medicines without advice from a pharmacist or prescriber.</p>
         </div>
       )}
-      <div className="space-y-4">
+      <div className="mt-5 space-y-4">
         {results.map((medicine) => (
           <article key={medicine.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
@@ -111,7 +138,14 @@ export function SearchResults({ query }: { query: string }) {
                     </div>
                     <div className="flex items-center justify-between gap-3 sm:justify-end">
                       <span className="text-base font-bold text-slate-900">{new Intl.NumberFormat(undefined, { style: "currency", currency: listing.currency }).format(Number(listing.price))}</span>
-                      {verified && <button onClick={() => void requestReservation(medicine.id, listing.branch.id, setMessage)} className="rounded-lg bg-emerald-700 px-3.5 py-2.5 text-xs font-semibold text-white transition hover:bg-emerald-800">Request hold</button>}
+                      {verified && (
+                        <button
+                          onClick={() => handleAdd(medicine, listing)}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 py-2.5 text-xs font-semibold text-white transition hover:bg-emerald-800"
+                        >
+                          <Plus size={14} /> Add to cart
+                        </button>
+                      )}
                       {phone && <a href={`https://wa.me/${phone}`} target="_blank" rel="noreferrer" aria-label={`Contact ${listing.branch.pharmacy.name} on WhatsApp`} className="grid size-10 place-items-center rounded-lg border border-slate-200 bg-white text-emerald-800 hover:border-emerald-300"><MessageCircle size={17} /></a>}
                     </div>
                   </div>
@@ -121,28 +155,6 @@ export function SearchResults({ query }: { query: string }) {
           </article>
         ))}
       </div>
-      {message.startsWith("Sign in") && <Link href="/account/sign-in" className="mt-4 inline-block text-sm font-semibold text-emerald-800 underline">Sign in</Link>}
-      {message && results.length > 0 && <p aria-live="polite" className="mt-3 text-sm text-slate-700">{message}</p>}
     </div>
   );
-}
-
-async function requestReservation(medicineId: string, branchId: string, setMessage: (message: string) => void) {
-  setMessage("");
-  try {
-    const response = await fetch("/api/reservations", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ branchId, items: [{ medicineId, quantity: 1 }] }),
-    });
-    const data = await response.json();
-    if (response.status === 401) {
-      setMessage("Sign in to request this reservation.");
-      return;
-    }
-    if (!response.ok) throw new Error(data.error ?? "Reservation could not be requested.");
-    setMessage("Request sent. The pharmacy must confirm your reservation.");
-  } catch (error) {
-    setMessage(error instanceof Error ? error.message : "Reservation could not be requested.");
-  }
 }

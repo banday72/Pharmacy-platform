@@ -16,6 +16,8 @@ type Branch = {
   name: string;
   city: string;
   address: string;
+  phone: string;
+  isActive: boolean;
   role: string;
   pharmacy: { id: string; name: string };
 };
@@ -145,6 +147,9 @@ export function PharmacyDashboard() {
   const [decidingId, setDecidingId] = useState<string | null>(null);
   const [verified, setVerified] = useState<Record<string, boolean>>({});
 
+  const [newBranch, setNewBranch] = useState({ pharmacyId: "", name: "", address: "", city: "", phone: "" });
+  const [branchSaving, setBranchSaving] = useState(false);
+
   useEffect(() => {
     let active = true;
     Promise.all([fetchBranches(), fetchReservations()])
@@ -153,7 +158,8 @@ export function PharmacyDashboard() {
         setBranches(branchData.branches);
         setPending(branchData.pending);
         setReservations(reservationList);
-        if (branchData.branches.length) setBranchId(branchData.branches[0].id);
+        const firstActive = branchData.branches.find((branch) => branch.isActive) ?? branchData.branches[0];
+        if (firstActive) setBranchId(firstActive.id);
       })
       .catch((loadError: unknown) => {
         if (active) setError(errorMessage(loadError, "Dashboard could not be loaded."));
@@ -233,7 +239,7 @@ export function PharmacyDashboard() {
     }
   }
 
-  async function decide(reservation: Reservation, decision: "ACCEPTED" | "REJECTED") {
+  async function decide(reservation: Reservation, decision: "ACCEPTED" | "REJECTED" | "COLLECTED") {
     setDecidingId(reservation.id);
     setError("");
     setNotice("");
@@ -247,13 +253,68 @@ export function PharmacyDashboard() {
       setNotice(
         decision === "ACCEPTED"
           ? "Reservation accepted — stock fulfilled."
-          : "Reservation rejected — stock released.",
+          : decision === "COLLECTED"
+            ? "Reservation marked as collected."
+            : "Reservation rejected — stock released.",
       );
       setReservations(await fetchReservations());
     } catch (decisionError) {
       setError(errorMessage(decisionError, "Reservation could not be updated."));
     } finally {
       setDecidingId(null);
+    }
+  }
+
+  async function reloadBranches() {
+    const data = await fetchBranches();
+    setBranches(data.branches);
+    setPending(data.pending);
+    if (!data.branches.some((branch) => branch.id === branchId)) {
+      const firstActive = data.branches.find((branch) => branch.isActive);
+      if (firstActive) setBranchId(firstActive.id);
+    }
+  }
+
+  async function createBranch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!newBranch.pharmacyId) {
+      setError("Choose which pharmacy this branch belongs to.");
+      return;
+    }
+    setBranchSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch("/api/pharmacy/branches", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newBranch),
+      });
+      const data = await jsonOrThrow<{ branch: Branch }>(response, "Branch could not be added.");
+      setNewBranch({ ...newBranch, name: "", address: "", city: "", phone: "" });
+      setNotice(`Branch “${data.branch.name}” added.`);
+      await reloadBranches();
+    } catch (createError) {
+      setError(errorMessage(createError, "Branch could not be added."));
+    } finally {
+      setBranchSaving(false);
+    }
+  }
+
+  async function toggleBranch(branch: Branch) {
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch(`/api/pharmacy/branches/${branch.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isActive: !branch.isActive }),
+      });
+      await jsonOrThrow(response, "Branch could not be updated.");
+      setNotice(`${branch.name} ${branch.isActive ? "deactivated" : "activated"}.`);
+      await reloadBranches();
+    } catch (toggleError) {
+      setError(errorMessage(toggleError, "Branch could not be updated."));
     }
   }
 
@@ -311,6 +372,11 @@ export function PharmacyDashboard() {
   }
 
   const selectedBranch = branches.find((branch) => branch.id === branchId);
+  const activeBranches = branches.filter((branch) => branch.isActive);
+  const pharmacies = Array.from(
+    new Map(branches.map((branch) => [branch.pharmacy.id, branch.pharmacy])).values(),
+  );
+  const canManage = Boolean(selectedBranch && ["OWNER", "MANAGER", "SUPER_ADMIN"].includes(selectedBranch.role));
 
   return (
     <div className="mt-8 space-y-8">
@@ -322,7 +388,7 @@ export function PharmacyDashboard() {
             onChange={(event) => setBranchId(event.target.value)}
             className="mt-2 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-medium text-slate-900 outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100 sm:w-auto"
           >
-            {branches.map((branch) => (
+            {activeBranches.map((branch) => (
               <option key={branch.id} value={branch.id}>
                 {branch.pharmacy.name} — {branch.name} ({branch.city})
               </option>
@@ -346,6 +412,116 @@ export function PharmacyDashboard() {
           {notice}
         </p>
       )}
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+        <h2 className="inline-flex items-center gap-2 text-lg font-bold text-slate-950">
+          <Building2 size={18} className="text-emerald-700" /> Branches
+        </h2>
+        <p className="mt-1 text-sm text-slate-600">
+          Owners and managers can add branches and pause one without deleting its history.
+        </p>
+        <ul className="mt-4 space-y-2">
+          {branches.map((branch) => (
+            <li
+              key={branch.id}
+              className="flex flex-col gap-2 rounded-xl border border-slate-200 p-3 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div>
+                <p className="text-sm font-semibold text-slate-900">
+                  {branch.pharmacy.name} — {branch.name}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {branch.address}, {branch.city} · {branch.phone}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <span
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                    branch.isActive ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-600"
+                  }`}
+                >
+                  {branch.isActive ? "active" : "paused"}
+                </span>
+                {canManage && (
+                  <button
+                    onClick={() => void toggleBranch(branch)}
+                    className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-emerald-300"
+                  >
+                    {branch.isActive ? "Pause" : "Activate"}
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+        {canManage && (
+          <form onSubmit={createBranch} className="mt-5 grid gap-3 border-t border-slate-100 pt-5 sm:grid-cols-2">
+            <p className="text-sm font-semibold text-slate-900 sm:col-span-2">Add a branch</p>
+            <label className="text-sm font-medium text-slate-700">
+              Pharmacy
+              <select
+                value={newBranch.pharmacyId}
+                onChange={(event) => setNewBranch({ ...newBranch, pharmacyId: event.target.value })}
+                className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
+              >
+                <option value="">Select pharmacy</option>
+                {pharmacies.map((pharmacy) => (
+                  <option key={pharmacy.id} value={pharmacy.id}>
+                    {pharmacy.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="text-sm font-medium text-slate-700">
+              Branch name
+              <input
+                value={newBranch.name}
+                onChange={(event) => setNewBranch({ ...newBranch, name: event.target.value })}
+                required
+                minLength={2}
+                className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
+              />
+            </label>
+            <label className="text-sm font-medium text-slate-700">
+              Address
+              <input
+                value={newBranch.address}
+                onChange={(event) => setNewBranch({ ...newBranch, address: event.target.value })}
+                required
+                minLength={5}
+                className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
+              />
+            </label>
+            <label className="text-sm font-medium text-slate-700">
+              City
+              <input
+                value={newBranch.city}
+                onChange={(event) => setNewBranch({ ...newBranch, city: event.target.value })}
+                required
+                minLength={2}
+                className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
+              />
+            </label>
+            <label className="text-sm font-medium text-slate-700">
+              Phone
+              <input
+                value={newBranch.phone}
+                onChange={(event) => setNewBranch({ ...newBranch, phone: event.target.value })}
+                required
+                minLength={6}
+                className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={branchSaving}
+              className="h-11 rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60 sm:col-span-2"
+            >
+              {branchSaving ? "Adding…" : "Add branch"}
+            </button>
+          </form>
+        )}
+      </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
         <h2 className="inline-flex items-center gap-2 text-lg font-bold text-slate-950">
@@ -571,6 +747,17 @@ export function PharmacyDashboard() {
                           Reject
                         </button>
                       </div>
+                    </div>
+                  )}
+                  {reservation.status === "ACCEPTED" && (
+                    <div className="mt-3 flex justify-end border-t border-slate-100 pt-3">
+                      <button
+                        onClick={() => void decide(reservation, "COLLECTED")}
+                        disabled={busy}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-800 hover:border-emerald-300 disabled:opacity-60"
+                      >
+                        {busy && <Loader2 size={13} className="animate-spin" />} Mark collected
+                      </button>
                     </div>
                   )}
                 </article>

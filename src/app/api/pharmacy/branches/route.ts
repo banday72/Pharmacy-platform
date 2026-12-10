@@ -1,6 +1,8 @@
-import { UserRole } from "@prisma/client";
+import { MembershipRole, UserRole } from "@prisma/client";
+import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/http";
+import { canManagePharmacy } from "@/lib/pharmacy-access";
 import { prisma } from "@/lib/prisma";
 
 type BranchView = {
@@ -8,9 +10,21 @@ type BranchView = {
   name: string;
   city: string;
   address: string;
+  phone: string;
+  isActive: boolean;
   role: string;
   pharmacy: { id: string; name: string };
 };
+
+const newBranchSchema = z.object({
+  pharmacyId: z.string().trim().min(1),
+  name: z.string().trim().min(2).max(120),
+  address: z.string().trim().min(5).max(200),
+  city: z.string().trim().min(2).max(80),
+  phone: z.string().trim().min(6).max(20),
+  region: z.string().trim().max(80).optional(),
+  postalCode: z.string().trim().max(20).optional(),
+});
 
 export async function GET() {
   const session = await auth();
@@ -18,13 +32,15 @@ export async function GET() {
 
   if (session.user.role === UserRole.SUPER_ADMIN) {
     const branches = await prisma.pharmacyBranch.findMany({
-      where: { isActive: true, pharmacy: { status: "APPROVED" } },
+      where: { pharmacy: { status: "APPROVED" } },
       orderBy: [{ pharmacy: { name: "asc" } }, { name: "asc" }],
       select: {
         id: true,
         name: true,
         city: true,
         address: true,
+        phone: true,
+        isActive: true,
         pharmacy: { select: { id: true, name: true } },
       },
     });
@@ -42,7 +58,7 @@ export async function GET() {
       role: true,
       branches: {
         select: {
-          branch: { select: { id: true, name: true, city: true, address: true, isActive: true } },
+          branch: { select: { id: true, name: true, city: true, address: true, phone: true, isActive: true } },
         },
       },
       pharmacy: {
@@ -50,8 +66,7 @@ export async function GET() {
           id: true,
           name: true,
           branches: {
-            where: { isActive: true },
-            select: { id: true, name: true, city: true, address: true },
+            select: { id: true, name: true, city: true, address: true, phone: true, isActive: true },
           },
         },
       },
@@ -71,6 +86,8 @@ export async function GET() {
         name: branch.name,
         city: branch.city,
         address: branch.address,
+        phone: branch.phone,
+        isActive: branch.isActive,
         role: membership.role,
         pharmacy: { id: membership.pharmacy.id, name: membership.pharmacy.name },
       });
@@ -88,4 +105,59 @@ export async function GET() {
   const pending = pendingMemberships.map(({ pharmacy }) => pharmacy);
 
   return Response.json({ branches: views, pending });
+}
+
+export async function POST(request: Request) {
+  const session = await auth();
+  if (!session?.user?.id) return errorResponse("Sign in to manage a pharmacy.", 401);
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return errorResponse("Request body must be valid JSON.", 400);
+  }
+  const parsed = newBranchSchema.safeParse(body);
+  if (!parsed.success) return errorResponse("Branch details are invalid.", 400);
+
+  const allowed = await canManagePharmacy(
+    session.user.id,
+    session.user.role,
+    parsed.data.pharmacyId,
+    [MembershipRole.OWNER, MembershipRole.MANAGER],
+  );
+  if (!allowed) return errorResponse("Only an owner or manager can add branches.", 403);
+
+  const branch = await prisma.pharmacyBranch.create({
+    data: {
+      pharmacyId: parsed.data.pharmacyId,
+      name: parsed.data.name,
+      address: parsed.data.address,
+      city: parsed.data.city,
+      phone: parsed.data.phone,
+      region: parsed.data.region,
+      postalCode: parsed.data.postalCode,
+    },
+    select: {
+      id: true,
+      name: true,
+      city: true,
+      address: true,
+      phone: true,
+      isActive: true,
+      pharmacy: { select: { id: true, name: true } },
+    },
+  });
+
+  await prisma.auditLog.create({
+    data: {
+      actorId: session.user.id,
+      pharmacyId: parsed.data.pharmacyId,
+      action: "branch.created",
+      entityType: "PharmacyBranch",
+      entityId: branch.id,
+    },
+  });
+
+  return Response.json({ branch }, { status: 201 });
 }

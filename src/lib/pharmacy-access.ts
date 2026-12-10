@@ -30,3 +30,24 @@ export async function canAccessBranch(
   });
   return Boolean(membership);
 }
+
+export async function canManagePharmacy(
+  userId: string,
+  role: UserRole,
+  pharmacyId: string,
+  allowedRoles: MembershipRole[] = [MembershipRole.OWNER, MembershipRole.MANAGER],
+) {
+  if (role === "SUPER_ADMIN") return true;
+
+  const membership = await prisma.membership.findFirst({
+    where: {
+      userId,
+      pharmacyId,
+      isActive: true,
+      role: { in: allowedRoles },
+      pharmacy: { status: "APPROVED" },
+    },
+    select: { id: true },
+  });
+  return Boolean(membership);
+}

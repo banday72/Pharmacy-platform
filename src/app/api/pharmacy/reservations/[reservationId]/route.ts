@@ -6,7 +6,7 @@ import { canAccessBranch } from "@/lib/pharmacy-access";
 import { prisma } from "@/lib/prisma";
 
 const decisionSchema = z.object({
-  decision: z.enum(["ACCEPTED", "REJECTED"]),
+  decision: z.enum(["ACCEPTED", "REJECTED", "COLLECTED"]),
   prescriptionVerified: z.boolean().optional(),
 });
 
@@ -31,6 +31,7 @@ export async function PATCH(
     where: { id: reservationId },
     select: {
       branchId: true,
+      pharmacyId: true,
       items: {
         select: {
           medicineId: true,
@@ -51,6 +52,31 @@ export async function PATCH(
   ) {
     return errorResponse("You do not have access to this pharmacy branch.", 403);
   }
+
+  if (parsed.data.decision === "COLLECTED") {
+    const collected = await prisma.reservation.updateMany({
+      where: { id: reservationId, status: "ACCEPTED" },
+      data: { status: "COLLECTED" },
+    });
+    if (collected.count !== 1) {
+      return errorResponse("Only an accepted reservation can be marked as collected.", 409);
+    }
+    await prisma.auditLog.create({
+      data: {
+        actorId: session.user.id,
+        pharmacyId: existing.pharmacyId,
+        action: "reservation.collected",
+        entityType: "Reservation",
+        entityId: reservationId,
+      },
+    });
+    const reservation = await prisma.reservation.findUniqueOrThrow({
+      where: { id: reservationId },
+      include: { items: true },
+    });
+    return Response.json({ reservation });
+  }
+
   if (
     parsed.data.decision === "ACCEPTED" &&
     existing.items.some((item) => item.medicine.prescriptionClass === "PRESCRIPTION_ONLY") &&

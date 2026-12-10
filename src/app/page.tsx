@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BadgeCheck, MapPin, MessageCircle, Pill, ShieldCheck, Store } from "lucide-react";
 import { MedicineSearch } from "@/components/medicine-search";
+import { CartButton } from "@/components/cart-button";
 
 const benefits = [
   {
@@ -34,6 +35,7 @@ export default function Home() {
           <Link href="/search" className="hidden text-sm font-medium text-slate-600 transition hover:text-emerald-800 sm:block">
             Find medicine
           </Link>
+          <CartButton />
           <Link href="/account/sign-in" className="rounded-full px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-white">
             Sign in
           </Link>
