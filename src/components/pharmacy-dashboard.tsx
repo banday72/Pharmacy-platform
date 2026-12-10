@@ -149,6 +149,7 @@ export function PharmacyDashboard() {
 
   const [newBranch, setNewBranch] = useState({ pharmacyId: "", name: "", address: "", city: "", phone: "" });
   const [branchSaving, setBranchSaving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -301,6 +302,18 @@ export function PharmacyDashboard() {
     }
   }
 
+  async function refreshStatus() {
+    setRefreshing(true);
+    setError("");
+    try {
+      await reloadBranches();
+    } catch (refreshError) {
+      setError(errorMessage(refreshError, "Status could not be refreshed."));
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
   async function toggleBranch(branch: Branch) {
     setError("");
     setNotice("");
@@ -349,9 +362,17 @@ export function PharmacyDashboard() {
               ))}
             </ul>
             <p className="mt-3 text-sm text-amber-800">
-              You can manage stock and reservations once an administrator approves your pharmacy. Sign in again after
-              approval.
+              You can manage stock, branches, and reservations once an administrator approves your pharmacy. Approval
+              unlocks this same login automatically.
             </p>
+            <button
+              onClick={() => void refreshStatus()}
+              disabled={refreshing}
+              className="mt-4 inline-flex items-center gap-2 rounded-xl border border-amber-300 bg-white px-3.5 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-50 disabled:opacity-60"
+            >
+              {refreshing ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+              {refreshing ? "Checking…" : "Refresh status"}
+            </button>
           </div>
         ) : (
           <div className="rounded-2xl border border-slate-200 bg-white px-6 py-10 text-center">
