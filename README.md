@@ -7,9 +7,12 @@ Multi-pharmacy medicine discovery and reservation platform, built with Next.js A
 1. Copy `.env.example` to `.env` and set a random `AUTH_SECRET`.
 2. Start PostgreSQL and Redis: `docker compose up -d`.
 3. Install dependencies: `npm install`.
-4. Generate the Prisma client and apply the schema: `npm run db:generate` and `npm run db:migrate -- --name init`.
-5. Start the website with `npm run dev`. In a second terminal, start reservation expiry processing with `npm run worker:reservations`.
-6. To bootstrap a platform administrator, set `SUPER_ADMIN_EMAIL` to an existing account and run `npm run admin:promote`.
+4. Generate the Prisma client and apply migrations: `npm run db:generate` and `npm run db:migrate`.
+5. Seed the verified medicine catalogue with `npm run db:seed`. Set `SEED_DEMO=1` to also create an approved demo pharmacy with stocked inventory (demo login is printed to the console).
+6. Start the website with `npm run dev`. In a second terminal, start reservation expiry processing with `npm run worker:reservations`.
+7. To bootstrap a platform administrator, set `SUPER_ADMIN_EMAIL` to an existing account and run `npm run admin:promote`.
+
+Migrations live in `prisma/migrations`; apply them to managed environments with `npm run db:deploy` (a release step, not at web-server startup). `GET /api/health` reports database connectivity for uptime checks.
 
 The public medicine search only returns verified catalog records and labels stock `VERIFIED` only when the pharmacy checked it within the last 30 minutes. Reservation creation is restricted to signed-in customers and atomically places database-backed stock holds. Reservations require pharmacy confirmation; the worker releases holds after 15 minutes.
 
@@ -39,6 +42,8 @@ The public medicine search only returns verified catalog records and labels stoc
 - `PATCH /api/pharmacy/reservations/:reservationId` — accept or reject a pending reservation.
 - `/api/auth/*` — Auth.js sign-in/session endpoints.
 - `GET /api/admin/pharmacies` and `PATCH /api/admin/pharmacies/:pharmacyId` — super-admin pharmacy review.
+- `GET/POST /api/admin/medicines` and `PATCH /api/admin/medicines/:medicineId` — super-admin catalogue management (list, create, verify, activate/deactivate).
+- `GET /api/health` — database connectivity check for uptime monitoring.
 - `GET /api/pharmacy/reservations` — pending and historical reservations scoped to the signed-in member's assigned branches.
 - `GET/POST /api/webhooks/whatsapp` — WhatsApp verification and signed, deduplicated Cloud API message handling.
 
